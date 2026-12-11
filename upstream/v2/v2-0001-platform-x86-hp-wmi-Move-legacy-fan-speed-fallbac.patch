@@ -1,0 +1,91 @@
+From 557563d8cdf8e257ce31277ed5257f7275d152a5 Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?Hasan-H=C3=BCseyin=20Kayisci?= <kayiscihasan@gmail.com>
+Date: Fri, 11 Dec 2026 14:28:11 +0100
+Subject: [PATCH v2 1/2] platform/x86: hp-wmi: Move legacy fan speed fallback
+ into helper
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+To: platform-driver-x86@vger.kernel.org,
+    Hans de Goede <hansg@kernel.org>,
+    Ilpo Järvinen <ilpo.jarvinen@linux.intel.com>
+
+The hwmon fan read and visibility paths choose between the board
+specific get_fan_speed() callback and the legacy HPWMI_FAN_SPEED_GET_QUERY
+based on hp_wmi_fan_control_supported(). That helper currently only
+checks that the callback exists, so the choice is the same as checking
+for the callback directly.
+
+Move the fallback into hp_wmi_get_active_fan_speed() and call it from
+both places. The other callers only run when
+hp_wmi_fan_control_supported() is true, so they keep getting the
+callback.
+
+This prepares for boards that provide get_fan_speed() but don't support
+manual fan control.
+
+No functional change intended.
+
+Signed-off-by: Hasan-Hüseyin Kayisci <kayiscihasan@gmail.com>
+---
+Changes in v2:
+- New patch, split out of the fan readout patch as requested.
+  Instead of adding a parallel hp_wmi_read_fan_speed() wrapper, move
+  the fallback into the existing hp_wmi_get_active_fan_speed().
+
+This patch was written with the help of an AI coding assistant (Claude
+Opus 5.5, via Claude Code), which drafted the code and changelog. I
+reviewed it and tested it on hardware.
+
+ drivers/platform/x86/hp/hp-wmi.c | 20 ++++++--------------
+ 1 file changed, 6 insertions(+), 14 deletions(-)
+
+diff --git a/drivers/platform/x86/hp/hp-wmi.c b/drivers/platform/x86/hp/hp-wmi.c
+index a1ebd75a5..0e5078d4d 100644
+--- a/drivers/platform/x86/hp/hp-wmi.c
++++ b/drivers/platform/x86/hp/hp-wmi.c
+@@ -2296,10 +2296,10 @@ static int hp_wmi_get_active_fan_speed(int fan)
+ {
+ 	const struct hp_wmi_fan_profile_params *params = hp_wmi_fan_profile();
+ 
+-	if (!params || !params->get_fan_speed)
+-		return -EOPNOTSUPP;
++	if (params && params->get_fan_speed)
++		return params->get_fan_speed(fan);
+ 
+-	return params->get_fan_speed(fan);
++	return hp_wmi_get_fan_speed(fan);
+ }
+ 
+ static int victus_s_gpu_thermal_profile_get(bool *ctgp_enable,
+@@ -2974,13 +2974,8 @@ static umode_t hp_wmi_hwmon_is_visible(const void *data,
+ 	case hwmon_fan:
+ 		if (priv->fan_count <= 0)
+ 			return 0;
+-		if (hp_wmi_fan_control_supported()) {
+-			if (hp_wmi_get_active_fan_speed(channel) >= 0)
+-				return 0444;
+-		} else {
+-			if (hp_wmi_get_fan_speed(channel) >= 0)
+-				return 0444;
+-		}
++		if (hp_wmi_get_active_fan_speed(channel) >= 0)
++			return 0444;
+ 		break;
+ 	default:
+ 		return 0;
+@@ -2999,10 +2994,7 @@ static int hp_wmi_hwmon_read(struct device *dev, enum hwmon_sensor_types type,
+ 	priv = dev_get_drvdata(dev);
+ 	switch (type) {
+ 	case hwmon_fan:
+-		if (hp_wmi_fan_control_supported())
+-			ret = hp_wmi_get_active_fan_speed(channel);
+-		else
+-			ret = hp_wmi_get_fan_speed(channel);
++		ret = hp_wmi_get_active_fan_speed(channel);
+ 		if (ret < 0)
+ 			return ret;
+ 		*val = ret;
+-- 
+2.56.1
+

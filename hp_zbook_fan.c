@@ -6,7 +6,8 @@
  *   0x2E FRDC  fan1 tach period, 0x35 FR2C fan2 tach period  (RPM = 245760/x)
  *   0x2F FTGC  fan1 target,      0x36 FT2C fan2 target       (EC-owned, read-only)
  *   0x2D AFAN  fan mode, low nibble fan1, high nibble fan2; EC accepts 0..2
- *              0 = auto (default curve), 1 = max boost, 2 = elevated
+ *              0 = default curve, 1 = more aggressive curve, 2 = alternative
+ *              curve. All of them follow temperature; none is a fixed speed.
  */
 #include <linux/module.h>
 #include <linux/platform_device.h>
@@ -21,7 +22,7 @@ static const u8 reg_tgt[2] = { 0x2F, 0x36 };
 
 static int mode = -1;	/* -1: leave EC as-is at load */
 module_param(mode, int, 0444);
-MODULE_PARM_DESC(mode, "fan mode to apply at load/resume: 0=auto 1=max 2=elevated");
+MODULE_PARM_DESC(mode, "fan curve to apply at load/resume: 0=default 1=aggressive 2=alternative");
 
 static struct platform_device *pdev;
 static int cur_mode = -1;

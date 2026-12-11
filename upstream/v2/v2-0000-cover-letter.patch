@@ -1,0 +1,53 @@
+From e955ef871cdc660cd85a57edd6aef4b01d488576 Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?Hasan-H=C3=BCseyin=20Kayisci?= <kayiscihasan@gmail.com>
+Date: Fri, 11 Dec 2026 14:44:50 +0100
+Subject: [PATCH v2 0/2] platform/x86: hp-wmi: Fan speed readout for HP ZBook Studio G8
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+To: platform-driver-x86@vger.kernel.org,
+    Hans de Goede <hansg@kernel.org>,
+    Ilpo Järvinen <ilpo.jarvinen@linux.intel.com>
+
+On the HP ZBook Studio G8 (board 8873), hp-wmi registers a hwmon device
+with no fan attributes, because the board lacks the gaming notebook fan
+WMI commands. This series adds fan RPM readout through the thermal
+status WMI query (0x28), which this firmware implements in its GTMS
+method.
+
+Changes in v2:
+- Split the refactoring into its own patch (1/2), with no parallel
+  wrapper (Ilpo)
+- Changelog states that existing boards keep their behavior (Ilpo)
+- Unsigned offset, add <linux/math.h> (Ilpo)
+- Moved the AI assistance notes below the --- line (Ilpo)
+- Dropped v1 patch 2/2 ("Support max fan mode on ZBook Studio G8").
+  Further testing showed that EC fan mode 1 is a more aggressive fan
+  curve that still follows temperature (its target rose from about 3100
+  to 3800 RPM under load), not a fixed full speed, so mapping it to
+  pwm1_enable 0 would be wrong. pwm1_enable is now hidden on this board
+  instead of rejecting every write.
+
+Testing: each patch builds with W=1, and the series was tested on the
+ZBook Studio G8 (BIOS T92 01.25.00, kernel 7.3.6). The out-of-tree build
+used hp-wmi.c from for-next with devm_kzalloc_obj() replaced by
+devm_kzalloc(), which 7.3 lacks. It hasn't been built inside a full
+for-next tree.
+
+Tool use: an AI coding assistant (Claude Opus 5.5, via Claude Code)
+disassembled the DSDT, probed the EC and WMI interfaces, wrote the code
+and drafted the changelogs. I reviewed the result, tested it on my
+machine and take responsibility for it.
+
+Hasan-Hüseyin Kayisci (2):
+  platform/x86: hp-wmi: Move legacy fan speed fallback into helper
+  platform/x86: hp-wmi: Add fan speed readout for ZBook Studio G8
+
+ drivers/platform/x86/hp/hp-wmi.c | 109 ++++++++++++++++++++++++++-----
+ 1 file changed, 91 insertions(+), 18 deletions(-)
+
+
+base-commit: 651456dcd86b1c066076ab895490e8557e2dcf9e
+-- 
+2.56.1
+
